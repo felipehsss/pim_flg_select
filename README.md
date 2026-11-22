@@ -4,6 +4,17 @@ Sistema de gestão local para a oficina MN Motors. O aplicativo usa Next.js (App
 
 ## Como rodar o app no Windows
 
+Após instalar o Node.js e o PostgreSQL, abra **FLG Select.exe** com dois cliques
+na pasta que contém `package.json`. Se estiver usando uma cópia que veio sem o
+executável, abra **FLG Select.cmd**. Os dois iniciadores instalam as dependências
+caso faltem, iniciam o app com o banco local do projeto e abrem o navegador.
+Mantenha a janela aberta durante o uso. Pressione **Ctrl+C** nessa janela para
+encerrar o servidor do app.
+
+Para gerar o executável a partir do código-fonte em um Windows com .NET
+Framework 4.x, abra o PowerShell na pasta do projeto e execute
+`.\scripts\build-windows-launcher.ps1`. O arquivo é gerado na pasta do projeto.
+
 ### 1. Instale os pré-requisitos
 
 - **Node.js** 20.9 ou superior, de preferência uma versão LTS. [Baixar Node.js](https://nodejs.org/en/download)
