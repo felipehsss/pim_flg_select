@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CarFront, ClipboardList, LayoutDashboard, LogOut, Menu, Moon, Search, Sun, UsersRound, Wallet, Wrench, X } from 'lucide-react';
+import { CalendarClock, CarFront, ClipboardList, LayoutDashboard, LogOut, Menu, Moon, Search, Sun, UsersRound, Wallet, X } from 'lucide-react';
 import { logout } from '@/app/actions';
 import { initials, roleLabel, type User } from '@/lib/model';
 
@@ -14,12 +15,16 @@ const workspace = [
   { title: 'Veículos', href: '/veiculos', icon: CarFront },
 ];
 const management = [
+  { title: 'Retornos', href: '/retornos', icon: CalendarClock },
   { title: 'Financeiro', href: '/financeiro', icon: Wallet },
   { title: 'Equipe', href: '/equipe', icon: UsersRound },
 ];
 
 export function Brand({ sub = true }: { sub?: boolean }) {
-  return <div className="brand"><span className="brand-icon"><Wrench size={21} strokeWidth={2.4} /></span><span><strong>FLG <em>SELECT</em></strong>{sub && <small>MN MOTORS</small>}</span></div>;
+  return <div className="brand">
+    <Image className="brand-icon" src="/icon.png" width={40} height={40} alt="" unoptimized />
+    <span><strong>FLG <em>SELECT</em></strong>{sub && <small>MN MOTORS</small>}</span>
+  </div>;
 }
 
 export function ThemeSwitch() {

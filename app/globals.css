@@ -81,7 +81,7 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 5; display: flex; flex-direction: column; width: var(--sidebar-width); background: var(--nav); color: #eef4ff; padding: 27px 15px 17px; overflow-y: auto; }
 .sidebar-brand { display: block; padding: 0 11px 26px; margin-bottom: 23px; border-bottom: 1px solid var(--nav-line); }
 .brand { display: inline-flex; align-items: center; gap: 11px; text-align: left; line-height: 1.05; }
-.brand-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; color: #fff; background: #2866f4; box-shadow: 0 4px 12px rgb(9 22 51 / 22%); }
+.brand-icon { display: block; flex: none; width: 40px; height: 40px; border-radius: 11px; box-shadow: 0 4px 12px rgb(9 22 51 / 22%); }
 .brand strong { display: block; color: #fff; font-size: 1rem; letter-spacing: .015em; font-weight: 800; white-space: nowrap; }
 .brand em { color: #91b6ff; font-style: normal; }
 .brand small { display: block; color: #aab9d4; margin-top: 6px; font-size: .64rem; letter-spacing: .125em; font-weight: 700; }
@@ -263,10 +263,42 @@ a.metric:hover { border-color: var(--primary); }
 .date-filter { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
 .finance-filters .form-alert { margin-top: 9px; }
 
+.approval-rows { display: grid; gap: 9px; min-width: 0; }
+.approval-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(115px, .65fr); align-items: center; gap: 8px 12px; padding: 10px; background: var(--muted-surface); border: 1px solid var(--border); border-radius: 8px; }
+.approval-row strong { display: block; overflow-wrap: anywhere; font-size: .88rem; }
+.approval-row small, .payment-history small { display: block; color: var(--muted); font-size: .78rem; }
+.approval-row > label:nth-child(3) { grid-column: 2; }
+.inspection-list { gap: 14px; }
+.inspection-stage { display: grid; gap: 6px; min-width: 0; }
+.inspection-stage + .inspection-stage { padding-top: 13px; border-top: 1px solid var(--border); }
+.inspection-stage h3 { font-size: .98rem; }
+.inspection-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inspection-meta { color: var(--muted); font-size: .82rem; }
+.inspection-gallery { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px; }
+.inspection-gallery img { display: block; width: min(100%, 112px); height: 80px; object-fit: cover; border-radius: 7px; border: 1px solid var(--border); }
+.workshop-disclosure { min-width: 0; color: var(--muted); }
+.workshop-disclosure summary { color: var(--link); cursor: pointer; font-size: .87rem; font-weight: 700; padding: 4px 0; }
+.workshop-disclosure form { margin-top: 6px; color: var(--text); }
+.workshop-list, .payment-history { list-style: none; padding: 0; }
+.workshop-list li, .payment-history li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 17px; border-top: 1px solid var(--border); }
+.workshop-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.workshop-list p { color: var(--muted); font-size: .82rem; }
+.receipt-totals { display: grid; gap: 7px; }
+.receipt-totals div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.receipt-totals dt { color: var(--muted); font-size: .85rem; }
+.receipt-totals dd, .payment-history li > strong { font-weight: 750; white-space: nowrap; }
+.payment-history li { padding-inline: 0; font-size: .83rem; }
+
+@media (max-width: 480px) {
+  .approval-row { grid-template-columns: minmax(0, 1fr); }
+  .approval-row > label:nth-child(3) { grid-column: auto; }
+}
+
 .login-layout { display: grid; grid-template-columns: minmax(350px, 1fr) minmax(425px, 1fr); min-height: 100svh; }
 .login-brand-panel { display: flex; flex-direction: column; justify-content: space-between; gap: 38px; align-items: flex-start; padding: clamp(26px, 5vw, 70px); color: #fff; background: radial-gradient(ellipse at 74% 52%, #224c92 0, transparent 52%), linear-gradient(150deg, #101c34 12%, #172f5a 82%); }
+.login-brand-logo { padding: 14px 17px; border-radius: 15px; background: #edf5f8; }
+.login-brand-logo img { display: block; width: 108px; height: 148px; object-fit: cover; object-position: top; }
 .login-brand-copy { max-width: 490px; }
-.login-symbol { display: grid; place-items: center; width: 75px; height: 75px; margin-bottom: 18px; color: #bbd3ff; border-radius: 20px; border: 1px solid #90b5ff69; background: #548eff33; }
 .login-brand-copy h1 { font-size: clamp(2.15rem, 5vw, 4.05rem); letter-spacing: -.047em; line-height: 1.06; }
 .login-brand-copy p { color: #c3d5f3; max-width: 355px; margin-top: 14px; }
 .login-brand-footer { display: flex; flex-wrap: wrap; gap: 10px 19px; color: #d3e0f6; }

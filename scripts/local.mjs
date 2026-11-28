@@ -60,6 +60,7 @@ async function prepare(connectionString) {
       await client.query('SELECT pg_advisory_xact_lock(646000101)');
       await client.query(readFileSync(join(root, 'db', 'schema.sql'), 'utf8'));
       if (process.env.FLG_DEMO !== '0') await seed(client, hash);
+      await client.query(readFileSync(join(root, 'db', 'workshop.sql'), 'utf8'));
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');

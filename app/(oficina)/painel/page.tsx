@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { CalendarClock, CircleAlert, CircleCheck, ClipboardList, Cog, Plus, Wallet } from 'lucide-react';
 import { OrderTable } from '@/components/order-table';
 import { Empty, PageTitle, PanelHeading, Plate } from '@/components/ui';
+import { DeferredList } from '@/components/workshop-panels';
 import { requireUser } from '@/lib/auth';
-import { counts, listOrders, revenue, upcomingOrders } from '@/lib/data';
+import { counts, listDeferred, listOrders, revenue, upcomingOrders } from '@/lib/data';
 import { money, orderNumber, shortDate, today } from '@/lib/model';
 
 export const metadata = { title: 'Visão geral' };
@@ -33,7 +34,7 @@ function RevenueChart({ months }: { months: { month: string; cents: string }[] }
 export default async function Dashboard() {
   const user = await requireUser();
   const manager = user.perfil === 'GERENTE';
-  const [totals, monthly, recent, upcoming] = await Promise.all([counts(user), revenue(user), listOrders(user, { limit: 5 }), upcomingOrders(user)]);
+  const [totals, monthly, recent, upcoming, deferred] = await Promise.all([counts(user), revenue(user), listOrders(user, { limit: 5 }), upcomingOrders(user), listDeferred(user, undefined, 4)]);
   const currentDate = today();
   const day = dayFormatter.format(new Date());
   const metrics = [
@@ -58,5 +59,6 @@ export default async function Dashboard() {
       </section>
     </div>
     <section className="panel recent-panel"><PanelHeading title="Ordens recentes" subtitle={manager ? 'Últimas ordens registradas na oficina' : 'Últimas ordens atribuídas a você'}><Link href="/ordens" className="button secondary compact">Ver todas</Link></PanelHeading><OrderTable orders={recent} manager={manager} compact /></section>
+    {manager && <section className="panel recent-panel"><PanelHeading title="Próximos retornos" subtitle="Serviços adiados que ainda aguardam uma nova ordem"><Link href="/retornos" className="button secondary compact">Ver retornos</Link></PanelHeading><DeferredList items={deferred} /></section>}
   </>;
 }

@@ -8,14 +8,15 @@ import { money, statusLabels, type Customer, type Order, type OrderItem, type St
 
 type Action = (state: FormState, data: FormData) => Promise<FormState>;
 
-function Feedback({ state }: { state: FormState }) {
+export function Feedback({ state }: { state: FormState }) {
   return <>{state.error && <p role="alert" className="form-alert error">{state.error}</p>}{state.ok && <p role="status" className="form-alert success">{state.ok}</p>}</>;
 }
 
-function ManagedForm({ action, children, label, cancel }: { action: Action; children: ReactNode; label: string; cancel?: string }) {
+export function ManagedForm({ action, children, label, cancel, confirm }: { action: Action; children: ReactNode; label: string; cancel?: string; confirm?: string }) {
   const [state, send, pending] = useActionState(action, {});
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (confirm && !window.confirm(confirm)) return;
     const data = new FormData(event.currentTarget);
     startTransition(() => send(data));
   }
@@ -36,8 +37,8 @@ export function VehicleForm({ customers, vehicle, customerId }: { customers: Pic
   </ManagedForm>;
 }
 
-type ItemInput = { rowId: number; kind: string; description: string; quantity: string; price: string };
-const emptyItem = (rowId: number): ItemInput => ({ rowId, kind: 'SERVICO', description: '', quantity: '1', price: '' });
+type ItemInput = { rowId: number; kind: string; description: string; quantity: string; price: string; cost: string };
+const emptyItem = (rowId: number): ItemInput => ({ rowId, kind: 'SERVICO', description: '', quantity: '1', price: '', cost: '' });
 
 export function OrderForm({ manager, customers, vehicles, staff, currentUser, day, order, existingItems = [] }: {
   manager: boolean; customers: Pick<Customer, 'id' | 'nome'>[]; vehicles: Vehicle[]; staff: User[]; currentUser: User;
@@ -46,9 +47,12 @@ export function OrderForm({ manager, customers, vehicles, staff, currentUser, da
   const [customer, setCustomer] = useState(String(order?.cliente_id ?? ''));
   const [vehicle, setVehicle] = useState(String(order?.veiculo_id ?? ''));
   const [items, setItems] = useState<ItemInput[]>(() => existingItems.length ? existingItems.map((item) => ({
-    rowId: item.id, kind: item.tipo, description: item.descricao, quantity: String(item.quantidade), price: item.valor_centavos === null ? '' : (item.valor_centavos / 100).toFixed(2).replace('.', ','),
+    rowId: item.id, kind: item.tipo, description: item.descricao, quantity: String(item.quantidade),
+    price: item.valor_centavos === null ? '' : (item.valor_centavos / 100).toFixed(2).replace('.', ','),
+    cost: item.custo_centavos === null ? '' : (item.custo_centavos / 100).toFixed(2).replace('.', ','),
   })) : [emptyItem(0)]);
   const nextRow = useRef(Math.max(0, ...items.map(({ rowId }) => rowId)) + 1);
+  const lockedBudget = Boolean(order?.aprovada_em);
   const available = vehicles.filter((entry) => String(entry.cliente_id) === customer);
   const total = items.reduce((sum, item) => {
     const price = Number(item.price.replace(',', '.'));
@@ -68,14 +72,14 @@ export function OrderForm({ manager, customers, vehicles, staff, currentUser, da
       </>}
     </div></section>
     <section className="form-section"><h2>Serviço e entrega</h2><div className="form-grid">
-      <label className="field span-two">Descrição do serviço<textarea name="descricao" rows={4} required maxLength={2000} defaultValue={order?.descricao} placeholder="Descreva o problema relatado ou o serviço solicitado" /></label>
+      {!lockedBudget && <label className="field span-two">Descrição do serviço<textarea name="descricao" rows={4} required maxLength={2000} defaultValue={order?.descricao} placeholder="Descreva o problema relatado ou o serviço solicitado" /></label>}
       <label className="field">Prazo de entrega<input name="prazo" type="date" required min={order?.abertura ?? day} defaultValue={order?.prazo ?? day} /></label>
       {manager ? <label className="field">Responsável<select name="responsavel_id" required defaultValue={order?.responsavel_id ?? currentUser.id}>{order && !staff.some(({ id }) => id === order.responsavel_id) && <option value={order.responsavel_id} disabled>{order.responsavel} (inativo)</option>}{staff.map(({ id, nome }) => <option key={id} value={id}>{nome}</option>)}</select></label> : <label className="field">Responsável<input value={currentUser.nome} readOnly disabled /></label>}
     </div></section>
-    <section className="form-section"><div className="form-section-heading"><div><h2>Peças e mão de obra</h2><p>{manager ? 'Os valores podem ser preenchidos antes da finalização.' : 'Registre os itens que serão usados no serviço.'}</p></div><button type="button" className="button secondary compact" disabled={items.length >= 30} onClick={() => { const id = nextRow.current++; setItems((current) => [...current, emptyItem(id)]); }}><Plus size={16} />Adicionar item</button></div>
+    {!lockedBudget && <section className="form-section"><div className="form-section-heading"><div><h2>Peças e mão de obra</h2><p>{manager ? 'Preencha os valores antes de registrar a aprovação.' : 'Registre os itens a incluir no orçamento.'}</p></div><button type="button" className="button secondary compact" disabled={items.length >= 30} onClick={() => { const id = nextRow.current++; setItems((current) => [...current, emptyItem(id)]); }}><Plus size={16} />Adicionar item</button></div>
       <div className="item-list">{items.map((item, index) => <div key={item.rowId} className={`item-entry${manager ? ' with-price' : ''}`}><label className="field">Tipo<select name="item_tipo" value={item.kind} onChange={(event) => changeItem(item.rowId, 'kind', event.target.value)}><option value="SERVICO">Serviço</option><option value="PECA">Peça</option></select></label><label className="field">Descrição<input name="item_descricao" required maxLength={240} value={item.description} onChange={(event) => changeItem(item.rowId, 'description', event.target.value)} placeholder="Ex. Troca de óleo" /></label><label className="field">Quantidade<input name="item_quantidade" type="number" min={1} max={999} required value={item.quantity} onChange={(event) => changeItem(item.rowId, 'quantity', event.target.value)} /></label>{manager && <label className="field">Valor unitário<input name="item_valor" inputMode="decimal" maxLength={9} pattern="[0-9]{1,6}([.,][0-9]{1,2})?" value={item.price} onChange={(event) => changeItem(item.rowId, 'price', event.target.value)} placeholder="0,00" /></label>}<button className="icon-button remove-item" type="button" title={`Remover item ${index + 1}`} aria-label={`Remover item ${index + 1}`} disabled={items.length === 1} onClick={() => setItems((current) => current.filter(({ rowId }) => rowId !== item.rowId))}><Trash2 size={17} /></button></div>)}</div>
-      {manager && <div className="order-total"><span>{items.some(({ price }) => !price.trim()) ? 'Subtotal informado' : 'Total do orçamento'}</span><strong>{money(total)}</strong></div>}
-    </section>
+      {manager && <>{items.map((item) => <input key={item.rowId} type="hidden" name="item_custo" value={item.kind === 'PECA' ? item.cost : ''} />)}<div className="order-total"><span>{items.some(({ price }) => !price.trim()) ? 'Subtotal informado' : 'Total do orçamento'}</span><strong>{money(total)}</strong></div></>}
+    </section>}
   </ManagedForm>;
 }
 
@@ -84,11 +88,6 @@ export function StatusForm({ id, options }: { id: number; options: Status[] }) {
   return <form action={action} className="form-stack status-form" onSubmit={(event) => {
     if (new FormData(event.currentTarget).get('status') === 'FINALIZADA' && !window.confirm('Finalizar esta ordem de serviço? O orçamento ficará disponível para consulta.')) event.preventDefault();
   }}><label className="field">Alterar status<select name="status" required defaultValue=""><option value="" disabled>Selecione o próximo status</option>{options.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label><Feedback state={state} /><button className="button primary" type="submit" disabled={pending}><Check size={17} />{pending ? 'Atualizando…' : 'Atualizar status'}</button></form>;
-}
-
-export function ReceiveForm({ id }: { id: number }) {
-  const [state, action, pending] = useActionState(updateOrder.bind(null, id), {});
-  return <form action={action} className="form-stack" onSubmit={(event) => { if (!window.confirm('Confirmar o recebimento integral desta ordem?')) event.preventDefault(); }}><input name="operacao" value="receber" type="hidden" /><Feedback state={state} /><button className="button primary" type="submit" disabled={pending}><Check size={17} />{pending ? 'Registrando…' : 'Registrar recebimento'}</button></form>;
 }
 
 export function AccountForm() {

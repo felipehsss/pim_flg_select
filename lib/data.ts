@@ -1,16 +1,21 @@
 import { query } from './database';
-import type { Customer, Order, OrderItem, Status, User, Vehicle } from './model';
+import type { Customer, DeferredItem, DeliveryNotice, Inspection, Order, OrderItem, Payment, Status, User, Vehicle } from './model';
 
 const manager = (user: User) => user.perfil === 'GERENTE';
 
 const ordersSelect = `SELECT o.id, o.cliente_id, o.veiculo_id, o.responsavel_id,
-  c.nome AS cliente, v.placa, v.marca, v.modelo, u.nome AS responsavel,
-  o.descricao, o.status, o.abertura::text, o.prazo::text, o.finalizada_em,
-  CASE WHEN $1::boolean THEN COALESCE(t.total_centavos, 0)::text END AS total_centavos,
-  CASE WHEN $1::boolean THEN o.recebida_em END AS recebida_em,
+  c.nome AS cliente, c.telefone, v.placa, v.marca, v.modelo, u.nome AS responsavel,
+  o.descricao, o.status, o.abertura::text, o.prazo::text, o.finalizada_em, o.requer_aprovacao,
+  o.aprovada_em, o.canal_aprovacao, aprovador.nome AS aprovado_por,
+  CASE WHEN $1::boolean THEN t.total_centavos::text END AS total_centavos,
+  CASE WHEN $1 THEN t.pago_centavos::text END AS pago_centavos,
+  CASE WHEN $1 THEN t.saldo_centavos::text END AS saldo_centavos,
+  CASE WHEN $1 THEN t.custo_centavos::text END AS custo_centavos,
+  CASE WHEN $1 THEN t.custos_pendentes::int END AS custos_pendentes,
   $1 AND EXISTS (SELECT 1 FROM itens_ordem i WHERE i.ordem_id = o.id AND i.valor_centavos IS NULL) AS orcamento_pendente
   FROM ordens o JOIN clientes c ON c.id = o.cliente_id JOIN veiculos v ON v.id = o.veiculo_id
-  JOIN usuarios u ON u.id = o.responsavel_id LEFT JOIN totais_ordem t ON t.ordem_id = o.id`;
+  JOIN usuarios u ON u.id = o.responsavel_id LEFT JOIN usuarios aprovador ON aprovador.id = o.aprovado_por
+  JOIN financeiro_ordem t ON t.ordem_id = o.id`;
 
 export async function listOrders(user: User, filters: { search?: string; status?: string; customer?: number; vehicle?: number; limit?: number; offset?: number } = {}) {
   const { search = '', status = '', customer, vehicle, limit = 50, offset = 0 } = filters;
@@ -28,9 +33,36 @@ export async function listOrders(user: User, filters: { search?: string; status?
 export async function getOrder(user: User, id: number) {
   const result = await query<Order>(`${ordersSelect} WHERE ($1 OR o.responsavel_id = $2) AND o.id = $3`, [manager(user), user.id, id]);
   if (!result.rowCount) return null;
-  const items = await query<OrderItem>(`SELECT id, tipo, descricao, quantidade,
-    CASE WHEN $1::boolean THEN valor_centavos END AS valor_centavos FROM itens_ordem WHERE ordem_id = $2 ORDER BY id`, [manager(user), id]);
+  const items = await query<OrderItem>(`SELECT id, tipo, descricao, quantidade, decisao, retorno_em::text, retorno_ordem_id,
+    CASE WHEN $1::boolean THEN valor_centavos END AS valor_centavos, CASE WHEN $1 THEN custo_centavos END AS custo_centavos
+    FROM itens_ordem WHERE ordem_id = $2 ORDER BY id`, [manager(user), id]);
   return { order: result.rows[0], items: items.rows };
+}
+
+export async function getOrderActivity(user: User, id: number) {
+  const allowed = [id, manager(user), user.id];
+  const [inspections, notice, payments, origin] = await Promise.all([
+    query<Inspection>(`SELECT v.id, v.tipo, v.quilometragem, v.observacoes, v.registrada_em, u.nome AS usuario,
+      coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), '{}') AS fotos
+      FROM vistorias v JOIN ordens o ON o.id = v.ordem_id JOIN usuarios u ON u.id = v.usuario_id
+      LEFT JOIN fotos_vistoria f ON f.vistoria_id = v.id
+      WHERE o.id = $1 AND ($2::boolean OR o.responsavel_id = $3) GROUP BY v.id, u.nome ORDER BY v.tipo`, allowed),
+    query<DeliveryNotice>(`SELECT a.canal, a.avisado_em, u.nome AS usuario FROM avisos_entrega a
+      JOIN ordens o ON o.id = a.ordem_id JOIN usuarios u ON u.id = a.usuario_id
+      WHERE o.id = $1 AND ($2::boolean OR o.responsavel_id = $3)`, allowed),
+    manager(user) ? listPayments(user, { orderId: id }) : [],
+    manager(user) ? query<{ ordem_id: number }>('SELECT ordem_id FROM itens_ordem WHERE retorno_ordem_id = $1', [id]) : null,
+  ]);
+  return { inspections: inspections.rows, notice: notice.rows[0], payments, origin: origin?.rows[0]?.ordem_id };
+}
+
+export async function listDeferred(user: User, vehicleId?: number, limit?: number) {
+  if (!manager(user)) return [];
+  return (await query<DeferredItem>(`SELECT i.id, i.ordem_id, i.descricao, i.retorno_em::text, i.retorno_ordem_id,
+    o.veiculo_id, c.nome AS cliente, v.placa, v.marca, v.modelo
+    FROM itens_ordem i JOIN ordens o ON o.id = i.ordem_id JOIN clientes c ON c.id = o.cliente_id JOIN veiculos v ON v.id = o.veiculo_id
+    WHERE i.decisao = 'ADIADO' AND (($1::int IS NULL AND i.retorno_ordem_id IS NULL) OR o.veiculo_id = $1)
+    ORDER BY (i.retorno_ordem_id IS NOT NULL), i.retorno_em NULLS LAST, i.id DESC LIMIT $2`, [vehicleId ?? null, limit ?? null])).rows;
 }
 
 export async function listCustomers(user: User, search = '', limit?: number, offset = 0) {
@@ -89,18 +121,26 @@ export async function revenue(user: User) {
       SELECT date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') - n * interval '1 month' AS month
       FROM generate_series(0, 5) AS n
     )
-    SELECT to_char(m.month, 'YYYY-MM-DD') AS month, COALESCE(sum(t.total_centavos), 0)::text AS cents
-    FROM months m LEFT JOIN ordens o ON o.recebida_em >= (m.month AT TIME ZONE 'America/Sao_Paulo')
-      AND o.recebida_em < ((m.month + interval '1 month') AT TIME ZONE 'America/Sao_Paulo')
-    LEFT JOIN totais_ordem t ON o.id = t.ordem_id GROUP BY m.month ORDER BY m.month`);
+    SELECT to_char(m.month, 'YYYY-MM-DD') AS month, COALESCE(sum(p.valor_centavos), 0)::text AS cents
+    FROM months m LEFT JOIN pagamentos_ordem p ON p.recebido_em >= (m.month AT TIME ZONE 'America/Sao_Paulo')
+      AND p.recebido_em < ((m.month + interval '1 month') AT TIME ZONE 'America/Sao_Paulo')
+    GROUP BY m.month ORDER BY m.month`);
   return result.rows;
 }
 
-export async function finance(user: User, from: string, to: string) {
+export async function listPayments(user: User, filters: { orderId?: number; from?: string; to?: string }) {
+  if (!manager(user)) throw new Error('Acesso negado.');
+  return (await query<Payment>(`SELECT p.id, p.ordem_id, p.tipo, p.forma, p.valor_centavos::text, p.recebido_em, u.nome AS usuario, c.nome AS cliente
+    FROM pagamentos_ordem p JOIN usuarios u ON u.id = p.usuario_id JOIN ordens o ON o.id = p.ordem_id JOIN clientes c ON c.id = o.cliente_id
+    WHERE ($1::int IS NULL OR o.id = $1) AND ($2::date IS NULL OR p.recebido_em >= ($2::date::timestamp AT TIME ZONE 'America/Sao_Paulo'))
+      AND ($3::date IS NULL OR p.recebido_em < (($3::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'))
+    ORDER BY p.recebido_em DESC, p.id DESC`, [filters.orderId ?? null, filters.from ?? null, filters.to ?? null])).rows;
+}
+
+export async function finance(user: User) {
   if (!manager(user)) throw new Error('Acesso negado.');
   const result = await query<Order>(`${ordersSelect}
-    WHERE $1::boolean AND o.status = 'FINALIZADA' AND (o.recebida_em IS NULL OR
-      (o.recebida_em AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN $2::date AND $3::date)
-    ORDER BY o.recebida_em DESC NULLS FIRST, o.id DESC`, [true, from, to]);
+    WHERE $1::boolean AND (o.aprovada_em IS NOT NULL OR o.status = 'FINALIZADA') AND t.saldo_centavos > 0
+    ORDER BY o.prazo, o.id DESC`, [true]);
   return result.rows;
 }

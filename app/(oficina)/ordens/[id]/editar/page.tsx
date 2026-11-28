@@ -15,5 +15,5 @@ export default async function EditOrder({ params }: { params: Promise<{ id: stri
   const [record, staff] = await Promise.all([getOrder(user, id), team()]);
   if (!record) notFound();
   if (record.order.status === 'FINALIZADA') redirect(`/ordens/${id}`);
-  return <><BackLink href={`/ordens/${id}`}>Voltar para a ordem</BackLink><PageTitle title={`Editar ${orderNumber(id)}`} subtitle="Atualize o prazo, o responsável e os itens do orçamento." /><section className="panel form-panel wide-form"><OrderForm manager customers={[]} vehicles={[]} staff={staff} currentUser={user} day={today()} order={record.order} existingItems={record.items} /></section></>;
+  return <><BackLink href={`/ordens/${id}`}>Voltar para a ordem</BackLink><PageTitle title={`Editar ${orderNumber(id)}`} subtitle={record.order.aprovada_em ? 'Atualize o prazo e o responsável. O orçamento aprovado fica registrado na ordem.' : 'Atualize o prazo, o responsável e os itens do orçamento.'} /><section className="panel form-panel wide-form"><OrderForm manager customers={[]} vehicles={[]} staff={staff} currentUser={user} day={today()} order={record.order} existingItems={record.items} /></section></>;
 }

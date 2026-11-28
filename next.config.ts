@@ -6,6 +6,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   turbopack: { root: process.cwd() },
   experimental: {
+    serverActions: { bodySizeLimit: '7mb' },
     turbopackFileSystemCacheForDev: false,
     turbopackFileSystemCacheForBuild: false,
   },

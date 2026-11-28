@@ -3,26 +3,16 @@
 import { hash } from 'bcryptjs';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import type { PoolClient } from 'pg';
 import { authenticate, endSession, requireUser } from '@/lib/auth';
 import { query, transaction } from '@/lib/database';
 import { transitions, type ItemKind, type Status, type User } from '@/lib/model';
+import { lockOrder, mutationMessage as message, refreshOrder, requireManager } from '@/lib/order-write';
 import { emailPattern, field, InputError, isDate, isDocument, moneyInput, requiredId } from '@/lib/validation';
 
 export type FormState = { error?: string; ok?: string };
 
-function message(error: unknown) {
-  if (error instanceof InputError) return error.message;
-  console.error('Falha ao salvar no FLG Select:', error instanceof Error ? error.message : error);
-  return 'Não foi possível salvar. Tente novamente.';
-}
-
 function isDuplicate(error: unknown) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
-}
-
-function requireManager(user: User) {
-  if (user.perfil !== 'GERENTE') throw new InputError('Esta ação é exclusiva do gerente.');
 }
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {
@@ -98,21 +88,14 @@ export async function saveVehicle(id: number | null, _: FormState, form: FormDat
   redirect(`/veiculos/${saved}`);
 }
 
-type EditableOrder = { status: Status; responsavel_id: number; recebida_em: Date | null; abertura: string };
-
-async function lockOrder(client: PoolClient, id: number, user: User) {
-  const result = await client.query<EditableOrder>(`SELECT status, responsavel_id, recebida_em, abertura::text FROM ordens
-    WHERE id = $1 AND ($2::boolean OR responsavel_id = $3) FOR UPDATE`, [id, user.perfil === 'GERENTE', user.id]);
-  if (!result.rowCount) throw new InputError('Ordem de serviço não encontrada.');
-  return result.rows[0];
-}
-
 function orderItems(form: FormData, priced: boolean) {
   const descriptions = form.getAll('item_descricao');
   const quantities = form.getAll('item_quantidade');
   const kinds = form.getAll('item_tipo');
   const prices = form.getAll('item_valor');
-  if (!descriptions.length || descriptions.length > 30 || descriptions.length !== quantities.length || descriptions.length !== kinds.length || (priced && descriptions.length !== prices.length)) {
+  const costs = form.getAll('item_custo');
+  if (!descriptions.length || descriptions.length > 30 || descriptions.length !== quantities.length || descriptions.length !== kinds.length ||
+      (priced && (descriptions.length !== prices.length || descriptions.length !== costs.length))) {
     throw new InputError('Inclua de 1 a 30 itens na ordem de serviço.');
   }
   return descriptions.map((value, index) => {
@@ -123,7 +106,9 @@ function orderItems(form: FormData, priced: boolean) {
     const quantity = Number(quantities[index]);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) throw new InputError('Informe uma quantidade de 1 a 999 em cada item.');
     const price = String(prices[index] ?? '').trim();
-    return { name, kind: kind as ItemKind, quantity, cents: priced && price ? moneyInput(price) : null };
+    const cost = String(costs[index] ?? '').trim();
+    return { name, kind: kind as ItemKind, quantity, cents: priced && price ? moneyInput(price) : null,
+      cost: priced && kind === 'PECA' && cost ? moneyInput(cost) : null };
   });
 }
 
@@ -133,11 +118,9 @@ export async function saveOrder(id: number | null, _: FormState, form: FormData)
   let saved: number;
   try {
     if (id !== null) requireManager(user);
-    const description = field(form, 'descricao', 'a descrição do serviço', 2000);
     const due = field(form, 'prazo', 'o prazo', 10);
     if (!isDate(due)) throw new InputError('Informe uma data de entrega válida.');
     const assignee = isManager ? requiredId(form, 'responsavel_id', 'o responsável') : user.id;
-    const items = orderItems(form, isManager);
     saved = await transaction(async (client) => {
       const assigneeExists = await client.query('SELECT id FROM usuarios WHERE id = $1 AND ativo', [assignee]);
       if (!assigneeExists.rowCount) throw new InputError('Escolha um responsável ativo.');
@@ -146,12 +129,18 @@ export async function saveOrder(id: number | null, _: FormState, form: FormData)
         const order = await lockOrder(client, id, user);
         if (order.status === 'FINALIZADA') throw new InputError('Uma ordem finalizada fica disponível para consulta.');
         if (due < order.abertura) throw new InputError('O prazo não pode ser anterior à data de abertura.');
+        if (order.aprovada_em) {
+          await client.query('UPDATE ordens SET prazo = $1, responsavel_id = $2 WHERE id = $3', [due, assignee, id]);
+          return id;
+        }
+        const description = field(form, 'descricao', 'a descrição do serviço', 2000);
         await client.query('UPDATE ordens SET descricao = $1, prazo = $2, responsavel_id = $3 WHERE id = $4', [description, due, assignee, id]);
         await client.query('DELETE FROM itens_ordem WHERE ordem_id = $1', [id]);
         orderId = id;
       } else {
         const customer = requiredId(form, 'cliente_id', 'o cliente');
         const vehicle = requiredId(form, 'veiculo_id', 'o veículo');
+        const description = field(form, 'descricao', 'a descrição do serviço', 2000);
         const result = await client.query<{ id: number }>(`
           INSERT INTO ordens (cliente_id, veiculo_id, criado_por, responsavel_id, descricao, prazo)
           SELECT $1, $2, $3, $4, $5, $6 FROM veiculos WHERE id = $2 AND cliente_id = $1
@@ -159,8 +148,8 @@ export async function saveOrder(id: number | null, _: FormState, form: FormData)
         if (!result.rowCount) throw new InputError('Selecione um veículo que pertença ao cliente informado.');
         orderId = result.rows[0].id;
       }
-      for (const item of items) {
-        await client.query('INSERT INTO itens_ordem (ordem_id, tipo, descricao, quantidade, valor_centavos) VALUES ($1, $2, $3, $4, $5)', [orderId, item.kind, item.name, item.quantity, item.cents]);
+      for (const item of orderItems(form, isManager)) {
+        await client.query('INSERT INTO itens_ordem (ordem_id, tipo, descricao, quantidade, valor_centavos, custo_centavos) VALUES ($1, $2, $3, $4, $5, $6)', [orderId, item.kind, item.name, item.quantity, item.cents, item.cost]);
       }
       return orderId;
     });
@@ -168,8 +157,7 @@ export async function saveOrder(id: number | null, _: FormState, form: FormData)
     const invalidDue = typeof error === 'object' && error !== null && 'code' in error && error.code === '23514';
     return { error: invalidDue ? 'O prazo não pode ser anterior à data de abertura.' : message(error) };
   }
-  revalidatePath('/painel');
-  revalidatePath('/ordens');
+  refreshOrder(saved);
   redirect(`/ordens/${saved}`);
 }
 
@@ -178,18 +166,12 @@ export async function updateOrder(id: number, _: FormState, form: FormData): Pro
   try {
     await transaction(async (client) => {
       const order = await lockOrder(client, id, user);
-      if (form.get('operacao') === 'receber') {
-        requireManager(user);
-        if (order.status !== 'FINALIZADA') throw new InputError('Finalize a ordem antes de registrar o recebimento.');
-        if (order.recebida_em) throw new InputError('O recebimento desta ordem já foi registrado.');
-        await client.query('UPDATE ordens SET recebida_em = now(), recebido_por = $2 WHERE id = $1', [id, user.id]);
-        return;
-      }
       const status = form.get('status') as Status;
       if (!transitions[order.status].includes(status)) throw new InputError('Mudança de status não permitida.');
+      if (order.requer_aprovacao && !order.aprovada_em) throw new InputError('Registre a aprovação do cliente antes de iniciar o serviço.');
       if (status === 'FINALIZADA') {
         requireManager(user);
-        const pending = await client.query('SELECT 1 FROM itens_ordem WHERE ordem_id = $1 AND valor_centavos IS NULL LIMIT 1', [id]);
+        const pending = await client.query('SELECT 1 FROM itens_ordem WHERE ordem_id = $1 AND valor_centavos IS NULL AND ($2::boolean = false OR decisao = \'APROVADO\') LIMIT 1', [id, Boolean(order.aprovada_em)]);
         if (pending.rowCount) throw new InputError('Preencha o valor de todos os itens do orçamento antes de finalizar.');
       }
       await client.query(`UPDATE ordens SET status = $2, finalizada_em = CASE WHEN $2 = 'FINALIZADA' THEN now() END WHERE id = $1`, [id, status]);
@@ -197,10 +179,7 @@ export async function updateOrder(id: number, _: FormState, form: FormData): Pro
   } catch (error) {
     return { error: message(error) };
   }
-  revalidatePath('/painel');
-  revalidatePath('/ordens');
-  revalidatePath('/financeiro');
-  revalidatePath(`/ordens/${id}`);
+  refreshOrder(id);
   return { ok: 'Ordem de serviço atualizada.' };
 }
 

@@ -1,4 +1,5 @@
-import { CarFront, ClipboardCheck, Wrench } from 'lucide-react';
+import { CarFront, ClipboardCheck } from 'lucide-react';
+import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { LoginForm } from '@/components/login-form';
 import { Brand, ThemeSwitch } from '@/components/navigation';
@@ -10,8 +11,10 @@ export default async function LoginPage() {
   if (await getUser()) redirect('/painel');
   return <main className="login-layout">
     <section className="login-brand-panel" aria-label="FLG Select">
-      <Brand />
-      <div className="login-brand-copy"><div className="login-symbol"><Wrench size={42} strokeWidth={1.5} /></div><h1>Gestão da oficina<br />MN Motors</h1><p>Acompanhe os serviços de cada veículo, da entrada até a entrega.</p></div>
+      <div className="login-brand-logo">
+        <Image src="/flg-select.png" width={108} height={148} alt="FLG Select" unoptimized />
+      </div>
+      <div className="login-brand-copy"><h1>Gestão da oficina<br />MN Motors</h1><p>Acompanhe os serviços de cada veículo, da entrada até a entrega.</p></div>
       <div className="login-brand-footer"><span><CarFront size={18} />Clientes e veículos</span><span><ClipboardCheck size={18} />Ordens de serviço</span></div>
     </section>
     <section className="login-main" aria-labelledby="login-heading">
