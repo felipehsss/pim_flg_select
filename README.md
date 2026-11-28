@@ -1,54 +1,85 @@
 # FLG Select
 
-Sistema de gestão local para a oficina MN Motors. O aplicativo usa Next.js (App Router) para interface e regras de negócio e PostgreSQL para persistência.
+Sistema de gestão para oficinas automotivas. Com o FLG Select você pode cadastrar clientes e veículos, acompanhar ordens de serviço e consultar pagamentos. Este guia mostra como instalar e testar o sistema no seu computador com Windows.
 
-## Como rodar o app no Windows
+## Como instalar e abrir no Windows
 
-### 1. Instale os pré-requisitos
+Você precisa instalar **Node.js 24 LTS** e **PostgreSQL 18**. Use uma conexão com a internet para baixar os instaladores, o projeto e as bibliotecas usadas pelo sistema. O navegador e o PowerShell já vêm com o Windows. Pelo caminho **Download ZIP**, você pode pular a instalação do Git.
 
-- **Node.js** 20.9 ou superior, de preferência uma versão LTS. [Baixar Node.js](https://nodejs.org/en/download)
-- **PostgreSQL** 18, incluído na busca automática do script de inicialização. Mantenha o componente **PostgreSQL Server** selecionado no instalador. [Baixar PostgreSQL para Windows](https://www.postgresql.org/download/windows/)
-- **Git**, se for clonar o repositório. [Baixar Git para Windows](https://git-scm.com/install/windows)
+### 1. Instale o Node.js
 
-Depois de instalar, abra um novo PowerShell e confira o Node.js e o npm.
+O Node.js executa o sistema. O instalador também inclui o **npm**, que baixa as bibliotecas do projeto.
+
+1. Escolha a versão **24 LTS**, o sistema **Windows** e o **Windows Installer (.msi)**. [Baixar Node.js](https://nodejs.org/en/download)
+2. Abra o instalador e mantenha as opções padrão, incluindo **npm package manager** e **Add to PATH**, se aparecerem.
+3. Abra o menu **Iniciar**, digite **PowerShell** e abra o programa. Cole cada comando abaixo, um por vez, e pressione **Enter**.
 
 ```powershell
 node --version
 npm.cmd --version
 ```
 
-### 2. Abra a pasta do projeto
+Devem aparecer dois números de versão. Se algum comando não for reconhecido, feche o PowerShell, abra uma janela nova e tente novamente.
 
-Se já tiver os arquivos, abra o PowerShell na pasta que contém `package.json`. Para baixar o projeto pelo Git, execute os comandos abaixo na pasta em que deseja salvá-lo.
+### 2. Instale o PostgreSQL
+
+O PostgreSQL é o banco de dados que guarda os registros do sistema.
+
+1. Clique em **Download the installer** e baixe a versão **18** para **Windows x86-64**. [Baixar PostgreSQL para Windows](https://www.postgresql.org/download/windows/)
+2. Abra o instalador e mantenha a pasta sugerida. Na tela de componentes, deixe **PostgreSQL Server** e **Command Line Tools** marcados. **pgAdmin 4** e **Stack Builder** são opcionais para este projeto.
+3. Crie e guarde a senha pedida na instalação. Ela é do PostgreSQL. As senhas para entrar no FLG Select estão no passo 6.
+4. Mantenha a porta padrão **5432** e conclua a instalação. Se o instalador oferecer abrir o Stack Builder ao terminar, desmarque a caixa e clique em **Finish**.
+
+O FLG Select prepara seu próprio banco de demonstração na primeira execução, na porta **55432**. Isso já inclui as tabelas e os dados de teste. Pode seguir direto para o próximo passo, com a configuração padrão do projeto.
+
+### 3. Baixe e extraia o projeto
+
+1. No GitHub, acima da lista de arquivos, clique em **Code → Download ZIP**. [Abrir o repositório](https://github.com/felipehsss/pim_flg_select)
+2. Na pasta **Downloads**, clique com o botão direito no ZIP, escolha **Extrair Tudo** e confirme.
+3. Abra a pasta extraída. Se houver uma pasta dentro dela, entre até encontrar o arquivo **`package.json`**. O Windows pode mostrar esse arquivo como **package**, com o tipo **Arquivo JSON**.
+
+Se você já recebeu uma cópia do código, abra a pasta dessa cópia que contém o `package.json` e siga para o passo 4.
+
+### 4. Abra o PowerShell na pasta do projeto
+
+No **Explorador de Arquivos**, com a pasta que contém o `package.json` aberta, clique na barra de endereço no topo da janela. Apague o texto da barra, digite **powershell** e pressione **Enter**. A janela abre na pasta do projeto.
+
+Para conferir, cole o comando abaixo e pressione **Enter**. O PowerShell deve listar o arquivo `package.json`.
 
 ```powershell
-git clone https://github.com/felipehsss/pim_flg_select.git
-cd pim_flg_select
+Get-Item package.json
 ```
 
-### 3. Instale as dependências e inicie o app
+### 5. Inicie o sistema
+
+Na janela do PowerShell que você acabou de abrir, cole este comando e pressione **Enter**. Ele baixa as bibliotecas do projeto. Espere o comando terminar e o PowerShell voltar a aceitar digitação.
 
 ```powershell
 npm.cmd ci
+```
+
+Agora execute o comando abaixo. Na primeira vez, ele prepara o banco de dados e carrega os exemplos. Aguarde aparecer **Ready** e mantenha a janela do PowerShell aberta enquanto usa o sistema.
+
+```powershell
 npm.cmd run dev
 ```
 
-Na primeira execução, o app cria uma instância PostgreSQL própria na porta `55432`, aplica o esquema e carrega dados fictícios. A configuração padrão dispensa a criação manual do banco e de um arquivo `.env`. Os registros ficam em `.local/postgres` e permanecem entre reinícios.
+Nas próximas vezes, abra o PowerShell na mesma pasta e execute apenas `npm.cmd run dev`. Os registros ficam na pasta `.local/postgres` do projeto e continuam disponíveis entre reinícios.
 
-### 4. Abra no navegador e faça login
+### 6. Abra no navegador e entre
 
-Aguarde a mensagem `Ready` no PowerShell. Deixe a janela aberta e acesse a tela de entrada no navegador. [Abrir FLG Select](http://127.0.0.1:3000/entrar)
+Abra o navegador e cole `http://127.0.0.1:3000/entrar` na barra de endereço. Esse endereço abre o sistema no seu próprio computador depois que ele inicia. Se o PowerShell mostrar outra porta, use a porta que aparece lá. [Abrir FLG Select](http://127.0.0.1:3000/entrar)
 
 | Perfil | E-mail | Senha de demonstração |
 | --- | --- | --- |
 | Gerente | `gerente@flgselect.local` | `Oficina2026` |
 | Funcionário | `funcionario@flgselect.local` | `Oficina2026` |
 
-Os botões na tela de entrada preenchem as credenciais de demonstração. Use o botão de lua ou sol para alternar entre tema claro e escuro.
+Você pode digitar o e-mail e a senha da tabela ou usar um dos botões de demonstração para preencher os campos. Depois, clique em **Entrar**.
 
-### 5. Pare o app quando terminar
+### Como fechar o sistema
 
-Pressione `Ctrl+C` no PowerShell. Para encerrar também a instância PostgreSQL do projeto, execute o comando abaixo. Na próxima vez, `npm.cmd run dev` inicia os dois novamente.
+Volte à janela do PowerShell em que o sistema está aberto e pressione **Ctrl+C**. Para parar também o banco de dados do projeto, execute o comando abaixo na mesma pasta. Na próxima vez, o comando de início abre os dois.
 
 ```powershell
 npm.cmd run db:stop
@@ -56,14 +87,17 @@ npm.cmd run db:stop
 
 ## Problemas ao iniciar
 
-- **O script não encontra `initdb` ou `pg_ctl`.** Informe a pasta `bin` da sua instalação do PostgreSQL e execute `npm.cmd run dev` na mesma janela. Ajuste o caminho ao local da instalação.
+- **O PowerShell não encontrou `package.json`.** Volte ao passo 3 e encontre a pasta correta no Explorador de Arquivos. Abra o PowerShell novamente a partir dessa pasta.
+- **O comando `npm` deu erro de script bloqueado.** Use `npm.cmd` como nos exemplos deste guia.
+- **O comando `npm.cmd ci` falhou durante o download.** Confira a conexão com a internet e execute o mesmo comando de novo na pasta do projeto.
+- **Apareceu um erro com `initdb` ou `pg_ctl`.** Confira se instalou o PostgreSQL 18 com os componentes do passo 2. Se ele estiver em outra pasta, informe o caminho da pasta `bin` da instalação no primeiro comando e execute o segundo na mesma janela.
 
   ```powershell
   $env:FLG_POSTGRES_BIN = 'C:\Program Files\PostgreSQL\18\bin'
   npm.cmd run dev
   ```
 
-- **A porta 3000 do app está ocupada.** Execute `npm.cmd run dev -- --port 3001` e abra o novo endereço. [Abrir FLG Select na porta 3001](http://127.0.0.1:3001/entrar)
+- **O navegador diz que não consegue acessar a página.** Confira se a janela do PowerShell continua aberta, se apareceu **Ready** e se o endereço começa com `http://`. Se a porta 3000 estiver ocupada, execute `npm.cmd run dev -- --port 3001` para escolher a porta 3001. [Abrir FLG Select na porta 3001](http://127.0.0.1:3001/entrar)
 - **A porta 55432 do PostgreSQL está ocupada.** Escolha uma porta livre, por exemplo `55433`, e mantenha essa configuração nas próximas inicializações.
 
   ```powershell
@@ -87,6 +121,13 @@ npm.cmd run db:stop
 | Consulta e cadastra clientes e veículos. Vê o nome e o telefone para atendimento. Abre ordens, consulta as atribuídas a ele e muda o status operacional. | Consulta todas as ordens e cadastros. Edita o orçamento e define o responsável. Finaliza ordens, registra o recebimento, consulta o Financeiro e administra as contas da equipe. |
 
 ## Comandos locais
+
+Se preferir baixar o projeto com Git, instale o [Git para Windows](https://git-scm.com/install/windows) e use os comandos abaixo na pasta em que deseja salvá-lo. Depois, siga a partir do passo 5.
+
+```powershell
+git clone https://github.com/felipehsss/pim_flg_select.git
+cd pim_flg_select
+```
 
 Verifique os tipos com `npm.cmd run typecheck`. Para compilar e executar a versão de produção localmente, use os comandos abaixo.
 
